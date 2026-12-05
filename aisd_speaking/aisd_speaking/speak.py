@@ -4,7 +4,7 @@ import io
 
 from gtts import gTTS
 from pydub import AudioSegment
-from pydub.playback import play
+from pydub.playback import _play_with_ffplay
 from aisd_msgs.srv import Speak
 
 import rclpy
@@ -53,7 +53,7 @@ class SpeakService(Node):
                 )
 
                 # Play the audio through the speaker.
-                play(song)
+                _play_with_ffplay(song)
 
                 # Return a successful response.
                 response.response = "OK"
