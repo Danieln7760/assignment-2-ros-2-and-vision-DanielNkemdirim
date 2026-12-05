@@ -4,9 +4,12 @@
   <name>aisd_speaking</name>
   <version>0.0.0</version>
   <description>TODO: Package description</description>
-  <maintainer email="nkemdirimdaniel@cmail.carleton.ca">aisd</maintainer>
+  <maintainer email="nkemdirimdaniel@cmail.carleton.ca">Daniel Nkemdirim</maintainer>
   <license>TODO: License declaration</license>
-
+ <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>aisd_msgs</depend>
+  <depend>ffmpeg</depend>
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
