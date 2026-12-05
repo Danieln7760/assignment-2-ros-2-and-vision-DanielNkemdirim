@@ -20,7 +20,8 @@ from std_msgs.msg import String
 THRESHOLD = 500
 CHUNK_SIZE = 1024
 FORMAT = pyaudio.paInt16
-
+audio_instance = None
+audio_stream = None
 
 class RecordingPublisher(Node):
 
@@ -155,72 +156,71 @@ def add_silence(snd_data, seconds, rate):
 
 
 def record(rate, device):
-    """Record audio from the microphone."""
+    """Record audio using a persistent microphone stream."""
 
-    p = pyaudio.PyAudio()
+    global audio_instance, audio_stream
 
-    stream = p.open(
-        format=FORMAT,
-        channels=1,
-        rate=rate,
-        input=True,
-        frames_per_buffer=CHUNK_SIZE,
-        input_device_index=device
-    )
+    # Initialize PyAudio only once.
+    if audio_instance is None:
+        audio_instance = pyaudio.PyAudio()
+
+    # Open the microphone stream only once.
+    if audio_stream is None:
+        audio_stream = audio_instance.open(
+            format=FORMAT,
+            channels=1,
+            rate=rate,
+            input=True,
+            frames_per_buffer=CHUNK_SIZE,
+            input_device_index=device
+        )
 
     num_silent = 0
     snd_started = False
     r = array('h')
 
-    try:
+    while rclpy.ok():
 
-        while rclpy.ok():
-
-            snd_data = array(
-                'h',
-                stream.read(
-                    CHUNK_SIZE,
-                    exception_on_overflow=False
-                )
+        snd_data = array(
+            'h',
+            audio_stream.read(
+                CHUNK_SIZE,
+                exception_on_overflow=False
             )
+        )
 
-            if byteorder == 'big':
-                snd_data.byteswap()
+        if byteorder == 'big':
+            snd_data.byteswap()
 
-            silent = is_silent(snd_data)
+        silent = is_silent(snd_data)
 
-            if not snd_started and silent:
-                continue
+        # Ignore silence before speech begins.
+        if not snd_started and silent:
+            continue
 
-            r.extend(snd_data)
+        r.extend(snd_data)
 
-            if not silent:
-                snd_started = True
-                num_silent = 0
+        if not silent:
+            snd_started = True
+            num_silent = 0
 
-            elif snd_started:
-                num_silent += 1
+        elif snd_started:
+            num_silent += 1
 
-            # Stop after approximately two seconds of silence.
-            if snd_started and num_silent > 30:
-                break
-
-        sample_width = p.get_sample_size(FORMAT)
-
-    finally:
-        stream.stop_stream()
-        stream.close()
-        p.terminate()
+        # Finish recording after approximately two seconds.
+        if snd_started and num_silent > 30:
+            break
 
     if not r:
         raise InterruptedError("Recording stopped")
+
+    sample_width = audio_instance.get_sample_size(FORMAT)
 
     r = normalize(r)
     r = trim(r)
     r = add_silence(r, 0.5, rate)
 
-    return sample_width, r
-
+    return sample_width, r 
 
 def record_to_file(path, rate, device):
     """Save recorded audio as a WAV file."""
@@ -271,7 +271,7 @@ def find_device(args):
 
             return int(args[1])
 
-        info = p.get_default_input_device()
+        info = p.get_default_input_device_info()
         device = int(info['index'])
 
         print("Using device:", device)
@@ -284,6 +284,8 @@ def find_device(args):
 
 def main(args=None):
 
+    global audio_instance, audio_stream
+
     rclpy.init(args=args)
 
     recording_publisher = RecordingPublisher()
@@ -295,6 +297,17 @@ def main(args=None):
         pass
 
     finally:
+
+        # Release microphone resources when the node stops.
+        if audio_stream is not None:
+            audio_stream.stop_stream()
+            audio_stream.close()
+            audio_stream = None
+
+        if audio_instance is not None:
+            audio_instance.terminate()
+            audio_instance = None
+
         recording_publisher.destroy_node()
 
         if rclpy.ok():
