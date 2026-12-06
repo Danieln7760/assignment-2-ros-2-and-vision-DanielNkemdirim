@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 
 from std_msgs.msg import String
@@ -12,34 +13,71 @@ class SpeakClient(Node):
     def __init__(self):
         super().__init__('speak_client')
 
-        # Create a client for the Speak service.
-        self.cli = self.create_client(Speak, 'speak')
+        # Enable or disable AI mode.
+        self.declare_parameter('ai_mode', False)
 
-        while not self.cli.wait_for_service(timeout_sec=1.0):
-            self.get_logger().info('Waiting for Speak service...')
+        self.ai_mode = self.get_parameter(
+            'ai_mode'
+        ).value
 
-        # Subscribe to words recognized by Whisper.
+        self.cli = self.create_client(
+            Speak,
+            'speak'
+        )
+
+        while not self.cli.wait_for_service(
+            timeout_sec=1.0
+        ):
+            self.get_logger().info(
+                'Waiting for Speak service...'
+            )
+
+        # Select the appropriate ROS 2 topic.
+        if self.ai_mode:
+            topic = 'ai_response'
+
+            self.get_logger().info(
+                'AI mode enabled.'
+            )
+
+        else:
+            topic = 'words'
+
+            self.get_logger().info(
+                'Standard echo mode enabled.'
+            )
+
         self.subscription = self.create_subscription(
             String,
-            'words',
+            topic,
             self.listener_callback,
             10
         )
 
     def listener_callback(self, msg):
 
-        self.get_logger().info('I heard: "%s"' % msg.data)
+        self.get_logger().info(
+            'Received: ' + msg.data
+        )
 
-        self.send_request('I heard: "%s"' % msg.data)
+        if self.ai_mode:
+            text = msg.data
+
+        else:
+            text = 'I heard: "%s"' % msg.data
+
+        self.send_request(text)
 
     def send_request(self, text):
 
         request = Speak.Request()
         request.words = text
 
-        # Send an asynchronous service request.
         future = self.cli.call_async(request)
-        future.add_done_callback(self.response_callback)
+
+        future.add_done_callback(
+            self.response_callback
+        )
 
     def response_callback(self, future):
 
@@ -47,10 +85,11 @@ class SpeakClient(Node):
             response = future.result()
 
             self.get_logger().info(
-                "Service response: " + response.response
+                'Service response: ' + response.response
             )
 
         except Exception as e:
+
             self.get_logger().error(str(e))
 
 
@@ -73,5 +112,5 @@ def main(args=None):
             rclpy.shutdown()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
